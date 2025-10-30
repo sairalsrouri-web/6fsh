@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+  <title>طفشان </title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-size: 200px 200px;
+      background-repeat: repeat;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+      position: relative;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: #000;
+      touch-action: manipulation;
+    }
+
+    #image-container {
+      position: relative;
+      cursor: pointer;
+      border: 2px solid rgba(255, 255, 255, 0.4);
+      max-width: 80%;
+      max-height: 70%;
+      margin-bottom: 50px;
+    }
+
+    #main-image {
+      display: block;
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    #click-hint {
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.6);
+      color: white;
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-size: 1.1rem;
+      z-index: 5;
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 0.3s;
+    }
+
+    #click-hint.fade {
+      opacity: 0;
+    }
+
+    .sparkle {
+      animation: sparkle 0.6s ease-in-out;
+    }
+
+    @keyframes sparkle {
+      0%, 100% { border-color: rgba(255, 255, 255, 0.4); }
+      50% { border-color: rgba(255, 255, 255, 0.9); }
+    }
+
+    #message {
+      position: absolute;
+      bottom: -60px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: white;
+      color: #ff2d6f;
+      padding: 10px 20px;
+      border-radius: 12px;
+      font-weight: bold;
+      opacity: 0;
+      transition: opacity 0.3s;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    }
+
+    #message.show {
+      opacity: 1;
+    }
+
+    .nav-buttons {
+      display: flex;
+      gap: 20px;
+      opacity: 0;
+      transform: translateY(20px);
+      transition: all 0.4s ease;
+      margin-top: 20px;
+    }
+
+    .nav-buttons.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .nav-btn {
+      padding: 12px 25px;
+      background: #ff2d6f;
+      color: white;
+      border: none;
+      border-radius: 30px;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+
+    .nav-btn:hover {
+      background: #e61e5a;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="image-container">
+    <img id="main-image" src="" alt="صورة">
+    <div id="click-hint">انقر!</div>
+    <div id="message"></div>
+  </div>
+
+  <div class="nav-buttons" id="nav-buttons">
+    <button class="nav-btn" id="prev-btn">السابق</button>
+    <button class="nav-btn" id="next-btn">التالي</button>
+  </div>
+
+  <script>
+    const items = [
+      {
+        image: "images/img1.png",
+        sound: "sounds/sound1.mp3",
+        message: "قلتش ستور مجاني !"
+      },
+      {
+        image: "images/img2.png",
+        sound: "sounds/sound2.mp3",
+        message: "🌟امرك يافندم امرك ياريس "
+      },
+      {
+        image: "images/img3.png",
+        sound: "sounds/sound3.mp3",
+        message: "ارفع رجليييك !"
+      },
+      {
+        image: "images/img4.png",
+        sound: "sounds/sound4.mp3",
+        message: " اونقر اونقر لابوبو !! "
+      },
+      {
+        image: "images/img5.png",
+        sound: "sounds/sound5.mp3",
+        message: "قلتش ارفع رجليييك ستور امركاونقر اونقر لابوبو  يافندم امرك ياريس امجاني "
+      }
+    ];
+
+    const mainImage = document.getElementById('main-image');
+    const container = document.getElementById('image-container');
+    const clickHint = document.getElementById('click-hint');
+    const messageEl = document.getElementById('message');
+    const navButtons = document.getElementById('nav-buttons');
+    const prevBtn = document.getElementById('prev-btn');
+    const nextBtn = document.getElementById('next-btn');
+    const body = document.body;
+
+    let currentIndex = 0;
+    let currentAudio = null;
+    let autoMessageInterval = null;
+
+    // === إيقاف المؤقت التلقائي ===
+    function clearAutoMessage() {
+      if (autoMessageInterval) {
+        clearInterval(autoMessageInterval);
+        autoMessageInterval = null;
+      }
+    }
+
+    // === بدء رسالة تلقائية كل 3 ثواني ===
+    function startAutoMessage() {
+      clearAutoMessage();
+      autoMessageInterval = setInterval(() => {
+        showMessage(items[currentIndex].message);
+      }, 3000);
+    }
+
+    // === تنظيف قبل التبديل ===
+    function cleanupBeforeSwitch() {
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio = null;
+      }
+      messageEl.classList.remove('show');
+      container.classList.remove('sparkle');
+      clickHint.classList.remove('fade');
+      clearAutoMessage();
+    }
+
+    // === تحديث الصورة (فقط عبر الأزرار) ===
+    function updateImage(index) {
+      cleanupBeforeSwitch();
+
+      const item = items[index];
+      mainImage.src = item.image;
+
+      const bgImg = new Image();
+      bgImg.src = item.image;
+      bgImg.onload = () => {
+        body.style.backgroundImage = `url(${item.image})`;
+      };
+      bgImg.onerror = () => {
+        body.style.backgroundImage = 'none';
+        body.style.backgroundColor = '#111';
+      };
+
+      currentIndex = index;
+
+      // تحديث أزرار التنقل
+      if (currentIndex === 0) {
+        prevBtn.style.display = 'none';
+      } else {
+        prevBtn.style.display = 'block';
+      }
+
+      if (items.length > 1) {
+        navButtons.classList.add('show');
+      }
+
+      // بدء الرسائل التلقائية للصورة الجديدة
+      startAutoMessage();
+    }
+
+    // === عرض الرسالة ===
+    function showMessage(msg) {
+      messageEl.textContent = msg;
+      messageEl.classList.remove('show');
+      void messageEl.offsetWidth;
+      messageEl.classList.add('show');
+
+      setTimeout(() => {
+        messageEl.classList.remove('show');
+      }, 3000);
+    }
+
+    // === تشغيل الصوت ===
+    function playSound(soundPath) {
+      if (currentAudio) {
+        currentAudio.pause();
+      }
+      currentAudio = new Audio(soundPath);
+      currentAudio.volume = 0.7;
+      currentAudio.play().catch(e => console.log("الصوت محظور:", e));
+      currentAudio.onended = () => { currentAudio = null; };
+    }
+
+    // === النقر على الصورة: صوت + رسالة (بدون تغيير الصورة!) ===
+    function handleInteraction(e) {
+      e.preventDefault();
+      e.stopPropagation();
+
+      // تشغيل الصوت
+      playSound(items[currentIndex].sound);
+
+      // تأثير اللمعان
+      container.classList.remove('sparkle');
+      void container.offsetWidth;
+      container.classList.add('sparkle');
+
+      // إخفاء "انقر!" مؤقتًا
+      clickHint.classList.add('fade');
+      setTimeout(() => {
+        clickHint.classList.remove('fade');
+      }, 1000);
+
+      // عرض الرسالة فورًا
+      showMessage(items[currentIndex].message);
+    }
+
+    // ربط النقر على الصورة
+    container.addEventListener('pointerup', handleInteraction);
+
+    // === أزرار التنقل (الوحيدة التي تغيّر الصورة) ===
+    nextBtn.addEventListener('click', () => {
+      if (currentIndex < items.length - 1) {
+        updateImage(currentIndex + 1);
+      }
+    });
+
+    prevBtn.addEventListener('click', () => {
+      if (currentIndex > 0) {
+        updateImage(currentIndex - 1);
+      }
+    });
+
+    // ابدأ بالصورة الأولى
+    updateImage(0);
+  </script>
+</body>
+</html>
